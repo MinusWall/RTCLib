@@ -163,50 +163,54 @@ protected:
     uint8_t ce, sck, io;
 };
 
-// RTC based on the DS1307 chip connected via I2C and the Wire library
-class DS1307 {
+// Base class for I2C-based RTC chips, providing shared register I/O
+class I2C_RTC {
 public:
-    uint8_t begin();
-    void adjust(const DateTime& dt);
-    uint8_t isrunning();
-    DateTime now();
     uint8_t read(uint8_t addr);
     void write(uint8_t addr, uint8_t val);
+    uint8_t isrunning();
+
+protected:
+    I2C_RTC(int deviceAddr) : address(deviceAddr) {}
+    int address;
+};
+
+// RTC based on the DS1307 chip connected via I2C and the Wire library
+class DS1307 : public I2C_RTC {
+public:
+    DS1307();
+    uint8_t begin();
+    void adjust(const DateTime& dt);
+    DateTime now();
     uint8_t readram(uint8_t addr);
     void writeram(uint8_t addr, uint8_t val);
     uint8_t* getram(uint8_t* arr, uint8_t len);
     void putram(const uint8_t* arr, uint8_t len);
 };
 
-class DS3231 {
+class DS3231 : public I2C_RTC {
 public:
+    DS3231();
     uint8_t begin();
     void adjust(const DateTime& dt);
-    uint8_t isrunning();
     double getTemp();
     void set_alarm(const DateTime& dt); // TODO: implement DS3231 alarm
     DateTime now();
-    uint8_t read(uint8_t addr);
-    void write(uint8_t addr, uint8_t val);
 };
 
-class PCF8583 {
-    int address;
-
+class PCF8583 : public I2C_RTC {
 public:
     PCF8583();
     PCF8583(int device_address);
     uint8_t begin();
     DateTime now();
-    uint8_t isrunning();
     void adjust(const DateTime& dt);
     void off_alarm();
     DateTime get_alarm();
     void set_alarm(const DateTime& dt);
 };
 
-class PCF8563 {
-    int address;
+class PCF8563 : public I2C_RTC {
     int status1;
     int status2;
 
