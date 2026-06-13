@@ -67,20 +67,31 @@ static uint8_t conv2d(const char* p) {
     return 10 * v + *++p - '0';
 }
 
-static uint8_t _read(int dev, uint8_t addr) {
-    WIRE.beginTransmission(dev);
+////////////////////////////////////////////////////////////////////////////////
+// I2C_RTC base class implementation
+uint8_t I2C_RTC::read(uint8_t addr) {
+    WIRE.beginTransmission(address);
     WIRE.write(addr);
     WIRE.endTransmission();
-    WIRE.requestFrom(dev, 1);
-    uint8_t s = WIRE.read();
-    return s;
+    WIRE.requestFrom(address, 1);
+    return WIRE.read();
 }
 
-static void _write(int dev, uint8_t addr, uint8_t val) {
-    WIRE.beginTransmission(dev);
+void I2C_RTC::write(uint8_t addr, uint8_t val) {
+    WIRE.beginTransmission(address);
     WIRE.write(addr);
     WIRE.write(val);
     WIRE.endTransmission();
+}
+
+uint8_t I2C_RTC::isrunning() {
+    uint8_t ss = read(0);
+    return !(ss >> 7);
+}
+
+static inline void write2d(char* p, uint8_t val) {
+    p[0] = '0' + val / 10;
+    p[1] = '0' + val % 10;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -272,40 +283,33 @@ uint32_t DateTime::unixtime() const {
 char* DateTime::format(char* ret) {
     for (int i = 0; i < strlen(ret); i++) {
         if (ret[i] == 'h' && ret[i + 1] == 'h') {
-            ret[i] = '0' + hh / 10;
-            ret[i + 1] = '0' + hh % 10;
+            write2d(ret + i, hh);
         }
 
         if (ret[i] == 'm' && ret[i + 1] == 'm') {
-            ret[i] = '0' + mm / 10;
-            ret[i + 1] = '0' + mm % 10;
+            write2d(ret + i, mm);
         }
 
         if (ret[i] == 's' && ret[i + 1] == 's') {
-            ret[i] = '0' + ss / 10;
-            ret[i + 1] = '0' + ss % 10;
+            write2d(ret + i, ss);
         }
 
         if (ret[i] == 'D' && ret[i + 1] == 'D') {
-            ret[i] = '0' + d / 10;
-            ret[i + 1] = '0' + d % 10;
+            write2d(ret + i, d);
         }
 
         if (ret[i] == 'M' && ret[i + 1] == 'M') {
-            ret[i] = '0' + m / 10;
-            ret[i + 1] = '0' + m % 10;
+            write2d(ret + i, m);
         }
 
         if (ret[i] == 'Y') {
             if (ret[i + 3] == 'Y') {
                 ret[i] = '2';
                 ret[i + 1] = '0';
-                ret[i + 2] = '0' + (yOff / 10) % 10;
-                ret[i + 3] = '0' + yOff % 10;
+                write2d(ret + i + 2, yOff);
             }
             else if (ret[i + 1] == 'Y') {
-                ret[i] = '0' + (yOff / 10) % 10;
-                ret[i + 1] = '0' + yOff % 10;
+                write2d(ret + i, yOff);
             }
         }
     }
@@ -317,12 +321,12 @@ char* DateTime::tostr(char* charr) {
     charr[4] = charr[7] = '/';
     charr[13] = charr[16] = ':';
     charr[10] = ' ';
-    charr[2] = '0' + yOff / 10; charr[3] = '0' + yOff % 10;
-    charr[5] = '0' + m / 10; charr[6] = '0' + m % 10;
-    charr[8] = '0' + d / 10; charr[9] = '0' + d % 10;
-    charr[11] = '0' + hh / 10; charr[12] = '0' + hh % 10;
-    charr[14] = '0' + mm / 10; charr[15] = '0' + mm % 10;
-    charr[17] = '0' + ss / 10; charr[18] = '0' + ss % 10;
+    write2d(charr + 2, yOff);
+    write2d(charr + 5, m);
+    write2d(charr + 8, d);
+    write2d(charr + 11, hh);
+    write2d(charr + 14, mm);
+    write2d(charr + 17, ss);
     charr[19] = '\0';
 
     return charr;
@@ -522,21 +526,10 @@ void DS1302::putram(const uint8_t* arr, uint8_t len) {
 
 ////////////////////////////////////////////////////////////////////////////////
 // RTC_DS1307 implementation
+DS1307::DS1307() : I2C_RTC(DS1307_ADDRESS) {}
+
 uint8_t DS1307::begin() {
     return 1;
-}
-
-uint8_t DS1307::read(uint8_t addr) {
-    return _read(DS1307_ADDRESS, addr);
-}
-
-void DS1307::write(uint8_t addr, uint8_t val) {
-    _write(DS1307_ADDRESS, addr, val);
-}
-
-uint8_t DS1307::isrunning() {
-    uint8_t ss = read(0);
-    return !(ss>>7);
 }
 
 void DS1307::adjust(const DateTime& dt) {
@@ -571,11 +564,11 @@ DateTime DS1307::now() {
 }
 
 uint8_t DS1307::readram(uint8_t addr) {
-    return _read(DS1307_ADDRESS, DS1307_RAM_ADDR + addr % DS1307_RAMSIZE);
+    return read(DS1307_RAM_ADDR + addr % DS1307_RAMSIZE);
 }
 
 void DS1307::writeram(uint8_t addr, uint8_t val) {
-    _write(DS1307_ADDRESS, DS1307_RAM_ADDR + addr % DS1307_RAMSIZE, val);
+    write(DS1307_RAM_ADDR + addr % DS1307_RAMSIZE, val);
 }
 
 uint8_t* DS1307::getram(uint8_t* arr, uint8_t len) {
@@ -650,21 +643,10 @@ void DS1307::putram(const uint8_t* arr, uint8_t len) {
 
 ////////////////////////////////////////////////////////////////////////////////
 // DS3231 implementation
+DS3231::DS3231() : I2C_RTC(DS3231_ADDRESS) {}
+
 uint8_t DS3231::begin() {
     write(DS3231_CONTROL_ADDR, DS3231_INTC);
-}
-
-uint8_t DS3231::read(uint8_t addr) {
-    return _read(DS3231_ADDRESS, addr);
-}
-
-void DS3231::write(uint8_t addr, uint8_t val) {
-    _write(DS3231_ADDRESS, addr, val);
-}
-
-uint8_t DS3231::isrunning() {
-    uint8_t ss = read(0);
-    return !(ss>>7);
 }
 
 void DS3231::adjust(const DateTime& dt) {
@@ -726,17 +708,15 @@ double DS3231::getTemp() {
 ////////////////////////////////////////////////////////////////////////////////
 // PCF8583 implementation
 // provide device address as a full 8 bit address (like the datasheet)
-PCF8583::PCF8583(int device_address) {
-    address = device_address >> 1; // convert to 7 bit so Wire doesn't choke
-}
+PCF8583::PCF8583(int device_address)
+    : I2C_RTC(device_address >> 1) {} // convert to 7 bit so Wire doesn't choke
 
-PCF8583::PCF8583() {
-    address = PCF8583_ADDRESS >> 1; // convert to 7 bit so Wire doesn't choke
-}
+PCF8583::PCF8583()
+    : I2C_RTC(PCF8583_ADDRESS >> 1) {} // convert to 7 bit so Wire doesn't choke
 
 // initialization
 uint8_t PCF8583::begin() {
-    _write(address, 0x00, 0x04); // Set alarm on int\ will turn to vcc
+    write(0x00, 0x04); // Set alarm on int\ will turn to vcc
     return 1;
 }
 
@@ -797,11 +777,6 @@ void PCF8583::adjust(const DateTime& dt) {
     begin(); // reset the control/status register to 0x04
 }
 
-uint8_t PCF8583::isrunning() {
-    uint8_t ss = _read(address, 0);
-    return !(ss>>7);
-}
-
 // Get the alarm at 0x09 adress
 DateTime PCF8583::get_alarm() {
     Wire.beginTransmission(address);
@@ -851,13 +826,11 @@ void PCF8583::off_alarm() {
 ////////////////////////////////////////////////////////////////////////////////
 // PCF8563 implementation
 // provide device address as a full 8 bit address (like the datasheet)
-PCF8563::PCF8563(int device_address) {
-    address = device_address >> 1; // convert to 7 bit so Wire doesn't choke
-}
+PCF8563::PCF8563(int device_address)
+    : I2C_RTC(device_address >> 1) {} // convert to 7 bit so Wire doesn't choke
 
-PCF8563::PCF8563() {
-    address = PCF8563_ADDRESS >> 1; // convert to 7 bit so Wire doesn't choke
-}
+PCF8563::PCF8563()
+    : I2C_RTC(PCF8563_ADDRESS >> 1) {} // convert to 7 bit so Wire doesn't choke
 
 // initialization
 uint8_t PCF8563::begin() {
