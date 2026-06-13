@@ -114,10 +114,12 @@ DateTime::DateTime(const char* date, const char* time) {
 // DateTime now(F(__DATE__), F(__TIME__));
 DateTime::DateTime(const __FlashStringHelper* date, const __FlashStringHelper* time) {
     // sample input: date = "Dec 26 2009", time = "12:34:56"
-    char _date[11];
-    char _time[8];
+    char _date[12];
+    char _time[9];
     memcpy_P(_date, date, 11);
+    _date[11] = '\0';
     memcpy_P(_time, time, 8);
+    _time[8] = '\0';
     SetDate(_date);
     SetTime(_time);
 }
@@ -232,6 +234,10 @@ void DateTime::SetDate(const char* date) {
 }
 
 void DateTime::setunixtime(uint32_t t) {
+    if (t < SECONDS_FROM_1970_TO_2000) {
+        yOff = 0; m = 1; d = 1; hh = 0; mm = 0; ss = 0;
+        return;
+    }
     t -= SECONDS_FROM_1970_TO_2000; // bring to 2000 timestamp from 1970
 
     ss = t % 60;
@@ -270,40 +276,41 @@ uint32_t DateTime::unixtime() const {
 
 // TODO follow strftime format, could be difficult
 char* DateTime::format(char* ret) {
-    for (int i = 0; i < strlen(ret); i++) {
-        if (ret[i] == 'h' && ret[i + 1] == 'h') {
+    int len = strlen(ret);
+    for (int i = 0; i < len; i++) {
+        if (ret[i] == 'h' && i + 1 < len && ret[i + 1] == 'h') {
             ret[i] = '0' + hh / 10;
             ret[i + 1] = '0' + hh % 10;
         }
 
-        if (ret[i] == 'm' && ret[i + 1] == 'm') {
+        if (ret[i] == 'm' && i + 1 < len && ret[i + 1] == 'm') {
             ret[i] = '0' + mm / 10;
             ret[i + 1] = '0' + mm % 10;
         }
 
-        if (ret[i] == 's' && ret[i + 1] == 's') {
+        if (ret[i] == 's' && i + 1 < len && ret[i + 1] == 's') {
             ret[i] = '0' + ss / 10;
             ret[i + 1] = '0' + ss % 10;
         }
 
-        if (ret[i] == 'D' && ret[i + 1] == 'D') {
+        if (ret[i] == 'D' && i + 1 < len && ret[i + 1] == 'D') {
             ret[i] = '0' + d / 10;
             ret[i + 1] = '0' + d % 10;
         }
 
-        if (ret[i] == 'M' && ret[i + 1] == 'M') {
+        if (ret[i] == 'M' && i + 1 < len && ret[i + 1] == 'M') {
             ret[i] = '0' + m / 10;
             ret[i + 1] = '0' + m % 10;
         }
 
         if (ret[i] == 'Y') {
-            if (ret[i + 3] == 'Y') {
+            if (i + 3 < len && ret[i + 3] == 'Y') {
                 ret[i] = '2';
                 ret[i + 1] = '0';
                 ret[i + 2] = '0' + (yOff / 10) % 10;
                 ret[i + 3] = '0' + yOff % 10;
             }
-            else if (ret[i + 1] == 'Y') {
+            else if (i + 1 < len && ret[i + 1] == 'Y') {
                 ret[i] = '0' + (yOff / 10) % 10;
                 ret[i + 1] = '0' + yOff % 10;
             }
@@ -588,8 +595,8 @@ uint8_t* DS1307::getram(uint8_t* arr, uint8_t len) {
         len = DS1307_RAMSIZE;
     }
 
-    // how many bytes to write first
-    uint8_t first_wave = max(len, separator);
+    // how many bytes to read first
+    uint8_t first_wave = min(len, separator);
 
     WIRE.beginTransmission(DS1307_ADDRESS);
     WIRE.write(DS1307_RAM_ADDR);
@@ -627,7 +634,7 @@ void DS1307::putram(const uint8_t* arr, uint8_t len) {
     }
 
     // how many bytes to write first
-    uint8_t first_wave = max(len, separator);
+    uint8_t first_wave = min(len, separator);
 
     WIRE.beginTransmission(DS1307_ADDRESS);
     WIRE.write(DS1307_RAM_ADDR);
@@ -652,6 +659,7 @@ void DS1307::putram(const uint8_t* arr, uint8_t len) {
 // DS3231 implementation
 uint8_t DS3231::begin() {
     write(DS3231_CONTROL_ADDR, DS3231_INTC);
+    return 1;
 }
 
 uint8_t DS3231::read(uint8_t addr) {
